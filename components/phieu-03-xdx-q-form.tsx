@@ -4,6 +4,7 @@ import { useState } from "react";
 import { phieu03Schema, mapZodErrors } from "@/lib/schemas/phieu-03";
 
 interface ConstructionRow {
+  [key: string]: string;
   tenCongTrinh: string;
   loaiCongTrinh: string;
   maNganh: string;
@@ -18,6 +19,7 @@ interface ConstructionRow {
 }
 
 interface NhaORow {
+  [key: string]: string;
   tenCongTrinh: string;
   loaiCongTrinh: string;
   maCongTrinh: string;
@@ -56,6 +58,46 @@ const emptyNhaORow = (): NhaORow => ({
 function Err({ msg }: { msg?: string }) {
   if (!msg) return null;
   return <p className="text-red-500 text-xs mt-0.5">{msg}</p>;
+}
+
+function MonthYearInput({
+  monthVal,
+  yearVal,
+  monthErrKey,
+  yearErrKey,
+  errors,
+  onChangeMonth,
+  onChangeYear,
+}: {
+  monthVal: string;
+  yearVal: string;
+  monthErrKey: string;
+  yearErrKey: string;
+  errors: Errors;
+  onChangeMonth: (v: string) => void;
+  onChangeYear: (v: string) => void;
+}) {
+  return (
+    <div className="flex gap-0.5">
+      <input
+        value={monthVal}
+        onChange={(e) => onChangeMonth(e.target.value)}
+        className={`w-8 outline-none text-xs border-b text-center ${errors[monthErrKey] ? "border-red-400 bg-red-50" : "border-gray-300"}`}
+        title={errors[monthErrKey]}
+        placeholder="T"
+        maxLength={2}
+      />
+      <span className="text-gray-400">/</span>
+      <input
+        value={yearVal}
+        onChange={(e) => onChangeYear(e.target.value)}
+        className={`w-12 outline-none text-xs border-b text-center ${errors[yearErrKey] ? "border-red-400 bg-red-50" : "border-gray-300"}`}
+        title={errors[yearErrKey]}
+        placeholder="Năm"
+        maxLength={4}
+      />
+    </div>
+  );
 }
 
 export default function Phieu03XDXQForm() {
@@ -114,19 +156,21 @@ export default function Phieu03XDXQForm() {
       return next;
     });
 
+  const buildFormData = () => ({
+    quy, nam, uyBan, tinhTP, maTinh, xaPhuong, maXa, thonAp,
+    phone, fax, email, coCongTrinh, donViThucHien,
+    congTrinhXayDung: rows,
+    nhaOHoanThanh: nhaORows,
+    nguoiCungCapThongTin: {
+      hoTen: providerName,
+      dienThoai: providerPhone,
+      chucVu: providerPosition,
+      phongBan: providerDept,
+    },
+  });
+
   const validate = (): Errors => {
-    const result = phieu03Schema.safeParse({
-      quy, nam, uyBan, tinhTP, maTinh, xaPhuong, maXa, thonAp,
-      phone, fax, email, coCongTrinh, donViThucHien,
-      congTrinhXayDung: rows,
-      nhaOHoanThanh: nhaORows,
-      nguoiCungCapThongTin: {
-        hoTen: providerName,
-        dienThoai: providerPhone,
-        chucVu: providerPosition,
-        phongBan: providerDept,
-      },
-    });
+    const result = phieu03Schema.safeParse(buildFormData());
     return result.success ? {} : mapZodErrors(result.error);
   };
 
@@ -151,29 +195,7 @@ export default function Phieu03XDXQForm() {
       const res = await fetch("/api/phieu-03", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          quy,
-          nam,
-          uyBan,
-          tinhTP,
-          maTinh,
-          xaPhuong,
-          maXa,
-          thonAp,
-          phone,
-          fax,
-          email,
-          coCongTrinh,
-          donViThucHien,
-          congTrinhXayDung: rows,
-          nhaOHoanThanh: nhaORows,
-          nguoiCungCapThongTin: {
-            hoTen: providerName,
-            dienThoai: providerPhone,
-            chucVu: providerPosition,
-            phongBan: providerDept,
-          },
-        }),
+        body: JSON.stringify(buildFormData()),
       });
 
       if (res.status === 422) {
@@ -201,48 +223,33 @@ export default function Phieu03XDXQForm() {
     }
   };
 
-  const updateRow = (
-    index: number,
-    field: keyof ConstructionRow,
-    value: string
-  ) => {
-    setRows((prev) =>
-      prev.map((r, i) => (i === index ? { ...r, [field]: value } : r))
-    );
-    clearError(`row_${index}_${field}`);
-    clearError("rows");
+  const makeRowUpdater = <T extends Record<string, string>>(
+    setter: React.Dispatch<React.SetStateAction<T[]>>,
+    prefix: string,
+    extraClear?: string,
+  ) => (index: number, field: keyof T, value: string) => {
+    setter((prev) => prev.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
+    clearError(`${prefix}_${index}_${String(field)}`);
+    if (extraClear) clearError(extraClear);
   };
+
+  const updateRow = makeRowUpdater<ConstructionRow>(setRows, "row", "rows");
+  const updateNhaORow = makeRowUpdater<NhaORow>(setNhaORows, "nhaO");
 
   const addRow = () => setRows((prev) => [...prev, emptyRow()]);
-
-  const sumField = (field: keyof ConstructionRow) =>
-    rows.reduce((acc, r) => {
-      const n = parseFloat(r[field]);
-      return acc + (isNaN(n) ? 0 : n);
-    }, 0);
-
-  const formatSum = (field: keyof ConstructionRow) => {
-    const s = sumField(field);
-    return s === 0 ? "" : s.toLocaleString("vi-VN");
-  };
-
-  const updateNhaORow = (index: number, field: keyof NhaORow, value: string) => {
-    setNhaORows((prev) =>
-      prev.map((r, i) => (i === index ? { ...r, [field]: value } : r))
-    );
-    clearError(`nhaO_${index}_${field}`);
-  };
-
   const addNhaORow = () => setNhaORows((prev) => [...prev, emptyNhaORow()]);
 
-  const sumNhaOField = (field: keyof NhaORow) =>
-    nhaORows.reduce((acc, r) => {
-      const n = parseFloat(r[field]);
+  const removeRow = (index: number) => setRows((prev) => prev.filter((_, i) => i !== index));
+  const removeNhaORow = (index: number) => setNhaORows((prev) => prev.filter((_, i) => i !== index));
+
+  const sumField = <T extends Record<string, string>>(arr: T[], field: keyof T) =>
+    arr.reduce((acc, r) => {
+      const n = parseFloat(r[field] as string);
       return acc + (isNaN(n) ? 0 : n);
     }, 0);
 
-  const formatNhaOSum = (field: keyof NhaORow) => {
-    const s = sumNhaOField(field);
+  const formatSum = <T extends Record<string, string>>(arr: T[], field: keyof T) => {
+    const s = sumField(arr, field);
     return s === 0 ? "" : s.toLocaleString("vi-VN");
   };
 
@@ -628,6 +635,7 @@ export default function Phieu03XDXQForm() {
                       <br />
                       <span className="font-normal">(Triệu đồng)</span>
                     </th>
+                    <th className="p-1 w-6 print:hidden" />
                   </tr>
                   <tr className="bg-gray-100">
                     {["A", "B", "C", "D", "E", "G", "1", "2", "3", "4"].map(
@@ -640,6 +648,7 @@ export default function Phieu03XDXQForm() {
                         </th>
                       )
                     )}
+                    <th className="border border-black p-1 w-6 print:hidden" />
                   </tr>
                 </thead>
                 <tbody>
@@ -686,54 +695,26 @@ export default function Phieu03XDXQForm() {
                         />
                       </td>
                       <td className="border border-black p-0.5">
-                        <div className="flex gap-0.5">
-                          <input
-                            value={row.khoiCongThang}
-                            onChange={(e) =>
-                              updateRow(i, "khoiCongThang", e.target.value)
-                            }
-                            className={`w-8 outline-none text-xs border-b text-center ${errors[`row_${i}_khoiCongThang`] ? "border-red-400 bg-red-50" : "border-gray-300"}`}
-                            title={errors[`row_${i}_khoiCongThang`]}
-                            placeholder="T"
-                            maxLength={2}
-                          />
-                          <span className="text-gray-400">/</span>
-                          <input
-                            value={row.khoiCongNam}
-                            onChange={(e) =>
-                              updateRow(i, "khoiCongNam", e.target.value)
-                            }
-                            className={`w-12 outline-none text-xs border-b text-center ${errors[`row_${i}_khoiCongNam`] ? "border-red-400 bg-red-50" : "border-gray-300"}`}
-                            title={errors[`row_${i}_khoiCongNam`]}
-                            placeholder="Năm"
-                            maxLength={4}
-                          />
-                        </div>
+                        <MonthYearInput
+                          monthVal={row.khoiCongThang}
+                          yearVal={row.khoiCongNam}
+                          monthErrKey={`row_${i}_khoiCongThang`}
+                          yearErrKey={`row_${i}_khoiCongNam`}
+                          errors={errors}
+                          onChangeMonth={(v) => updateRow(i, "khoiCongThang", v)}
+                          onChangeYear={(v) => updateRow(i, "khoiCongNam", v)}
+                        />
                       </td>
                       <td className="border border-black p-0.5">
-                        <div className="flex gap-0.5">
-                          <input
-                            value={row.hoanThanhThang}
-                            onChange={(e) =>
-                              updateRow(i, "hoanThanhThang", e.target.value)
-                            }
-                            className={`w-8 outline-none text-xs border-b text-center ${errors[`row_${i}_hoanThanhThang`] ? "border-red-400 bg-red-50" : "border-gray-300"}`}
-                            title={errors[`row_${i}_hoanThanhThang`]}
-                            placeholder="T"
-                            maxLength={2}
-                          />
-                          <span className="text-gray-400">/</span>
-                          <input
-                            value={row.hoanThanhNam}
-                            onChange={(e) =>
-                              updateRow(i, "hoanThanhNam", e.target.value)
-                            }
-                            className={`w-12 outline-none text-xs border-b text-center ${errors[`row_${i}_hoanThanhNam`] ? "border-red-400 bg-red-50" : "border-gray-300"}`}
-                            title={errors[`row_${i}_hoanThanhNam`]}
-                            placeholder="Năm"
-                            maxLength={4}
-                          />
-                        </div>
+                        <MonthYearInput
+                          monthVal={row.hoanThanhThang}
+                          yearVal={row.hoanThanhNam}
+                          monthErrKey={`row_${i}_hoanThanhThang`}
+                          yearErrKey={`row_${i}_hoanThanhNam`}
+                          errors={errors}
+                          onChangeMonth={(v) => updateRow(i, "hoanThanhThang", v)}
+                          onChangeYear={(v) => updateRow(i, "hoanThanhNam", v)}
+                        />
                       </td>
                       {(
                         [
@@ -757,6 +738,16 @@ export default function Phieu03XDXQForm() {
                           />
                         </td>
                       ))}
+                      <td className="border border-black p-0.5 text-center print:hidden">
+                        <button
+                          type="button"
+                          onClick={() => removeRow(i)}
+                          className="text-red-400 hover:text-red-600 text-xs leading-none"
+                          title="Xóa hàng"
+                        >
+                          ×
+                        </button>
+                      </td>
                     </tr>
                   ))}
                   <tr className="bg-gray-50 font-semibold">
@@ -767,17 +758,18 @@ export default function Phieu03XDXQForm() {
                       Tổng số
                     </td>
                     <td className="border border-black p-1 text-right text-xs">
-                      {formatSum("tongGiaTri")}
+                      {formatSum(rows, "tongGiaTri")}
                     </td>
                     <td className="border border-black p-1 text-right text-xs">
-                      {formatSum("thucHienQuy")}
+                      {formatSum(rows, "thucHienQuy")}
                     </td>
                     <td className="border border-black p-1 text-right text-xs">
-                      {formatSum("duTinhQuy")}
+                      {formatSum(rows, "duTinhQuy")}
                     </td>
                     <td className="border border-black p-1 text-right text-xs">
-                      {formatSum("congDon")}
+                      {formatSum(rows, "congDon")}
                     </td>
+                    <td className="print:hidden" />
                   </tr>
                 </tbody>
               </table>
@@ -839,6 +831,7 @@ export default function Phieu03XDXQForm() {
                       <br />
                       <span className="font-normal">(Triệu đồng)</span>
                     </th>
+                    <th className="p-1 w-6 print:hidden" />
                   </tr>
                   <tr className="bg-gray-100">
                     {["A", "B", "C", "D", "1", "2", "3"].map((col) => (
@@ -849,6 +842,7 @@ export default function Phieu03XDXQForm() {
                         {col}
                       </th>
                     ))}
+                    <th className="border border-black p-1 w-6 print:hidden" />
                   </tr>
                 </thead>
                 <tbody>
@@ -895,29 +889,15 @@ export default function Phieu03XDXQForm() {
                         />
                       </td>
                       <td className="border border-black p-0.5">
-                        <div className="flex gap-0.5">
-                          <input
-                            value={row.khoiCongThang}
-                            onChange={(e) =>
-                              updateNhaORow(i, "khoiCongThang", e.target.value)
-                            }
-                            className={`w-8 outline-none text-xs border-b text-center ${errors[`nhaO_${i}_khoiCongThang`] ? "border-red-400 bg-red-50" : "border-gray-300"}`}
-                            title={errors[`nhaO_${i}_khoiCongThang`]}
-                            placeholder="T"
-                            maxLength={2}
-                          />
-                          <span className="text-gray-400">/</span>
-                          <input
-                            value={row.khoiCongNam}
-                            onChange={(e) =>
-                              updateNhaORow(i, "khoiCongNam", e.target.value)
-                            }
-                            className={`w-12 outline-none text-xs border-b text-center ${errors[`nhaO_${i}_khoiCongNam`] ? "border-red-400 bg-red-50" : "border-gray-300"}`}
-                            title={errors[`nhaO_${i}_khoiCongNam`]}
-                            placeholder="Năm"
-                            maxLength={4}
-                          />
-                        </div>
+                        <MonthYearInput
+                          monthVal={row.khoiCongThang}
+                          yearVal={row.khoiCongNam}
+                          monthErrKey={`nhaO_${i}_khoiCongThang`}
+                          yearErrKey={`nhaO_${i}_khoiCongNam`}
+                          errors={errors}
+                          onChangeMonth={(v) => updateNhaORow(i, "khoiCongThang", v)}
+                          onChangeYear={(v) => updateNhaORow(i, "khoiCongNam", v)}
+                        />
                       </td>
                       <td
                         className="border border-black p-0.5"
@@ -947,6 +927,16 @@ export default function Phieu03XDXQForm() {
                           min="0"
                         />
                       </td>
+                      <td className="border border-black p-0.5 text-center print:hidden">
+                        <button
+                          type="button"
+                          onClick={() => removeNhaORow(i)}
+                          className="text-red-400 hover:text-red-600 text-xs leading-none"
+                          title="Xóa hàng"
+                        >
+                          ×
+                        </button>
+                      </td>
                     </tr>
                   ))}
                   <tr className="bg-gray-50 font-semibold">
@@ -957,11 +947,12 @@ export default function Phieu03XDXQForm() {
                       Tổng số
                     </td>
                     <td className="border border-black p-1 text-right text-xs">
-                      {formatNhaOSum("dienTich")}
+                      {formatSum(nhaORows, "dienTich")}
                     </td>
                     <td className="border border-black p-1 text-right text-xs">
-                      {formatNhaOSum("giaTriHoanThanh")}
+                      {formatSum(nhaORows, "giaTriHoanThanh")}
                     </td>
+                    <td className="print:hidden" />
                   </tr>
                 </tbody>
               </table>
